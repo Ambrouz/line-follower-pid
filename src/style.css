@@ -20,12 +20,18 @@
   box-sizing: border-box;
 }
 
+/* The app is exactly one window tall: the page never scrolls. */
 body {
   margin: 0;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 header {
+  flex: none;
   display: flex;
   align-items: baseline;
   gap: 1.5rem;
@@ -61,16 +67,19 @@ kbd {
 }
 
 main {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
   gap: 1rem;
   padding: 0.6rem 1.25rem 1.25rem;
-  align-items: start;
 }
 
 @media (max-width: 860px) {
   main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
   }
 }
 
@@ -79,9 +88,21 @@ main {
   flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
+  min-height: 0;
+}
+
+/* Whatever height is left above the graph; the canvas is sized to fit it. */
+.canvas-area {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 
 .canvas-wrap {
+  flex: none;
   position: relative;
   border-radius: var(--radius);
   overflow: hidden;
@@ -91,8 +112,6 @@ main {
 }
 
 #track-canvas {
-  width: 100%;
-  height: auto;
   display: block;
   cursor: crosshair;
   touch-action: none;
@@ -114,6 +133,7 @@ main {
 }
 
 .graph-wrap {
+  flex: none;
   background: var(--panel);
   border-radius: var(--radius);
   padding: 0.6rem 0.75rem 0.75rem;
@@ -156,10 +176,20 @@ main {
   display: block;
 }
 
+/* If the cards are taller than the window, the panel scrolls on its own. */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.6rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px; /* room for the cards' 1px outline */
+  scrollbar-width: thin;
+}
+
+.panel > .card {
+  flex: none;
 }
 
 .card {
@@ -395,7 +425,7 @@ select {
 #evo-chart {
   display: block;
   width: 100%;
-  height: 130px;
+  height: 100px;
 }
 
 .evo-tooltip {

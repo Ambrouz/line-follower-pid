@@ -15,9 +15,12 @@
 
     <main>
       <section class="stage">
-        <div class="canvas-wrap" id="canvas-wrap">
-          <canvas id="track-canvas" aria-label="Track and robot"></canvas>
-          <div class="overlay" id="overlay" hidden></div>
+        <!-- Takes the height left above the graph; the track is scaled in JS to fit it. -->
+        <div class="canvas-area" id="canvas-area">
+          <div class="canvas-wrap" id="canvas-wrap">
+            <canvas id="track-canvas" aria-label="Track and robot"></canvas>
+            <div class="overlay" id="overlay" hidden></div>
+          </div>
         </div>
         <div class="graph-wrap">
           <div class="graph-head">

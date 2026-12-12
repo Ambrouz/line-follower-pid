@@ -24,8 +24,6 @@ const GRAPH_SECONDS = 10;
 /** Record a trail point every N ticks; keep at most MAX_TRAIL points. */
 const TRAIL_EVERY = 6;
 const MAX_TRAIL = 2500;
-/** Largest canvas backing-store side (px); big uploaded tracks are drawn downscaled. */
-const MAX_CANVAS_SIDE = 2400;
 /** Drag this far (world px) before the drag sets the heading. */
 const AIM_DEADZONE = 6;
 
@@ -44,6 +42,7 @@ const robot = DEFAULT_ROBOT;
 const canvas = byId<HTMLCanvasElement>('track-canvas');
 const ctx = canvas.getContext('2d');
 if (!ctx) throw new Error('2D canvas not available');
+const canvasArea = byId<HTMLDivElement>('canvas-area');
 const overlayEl = byId<HTMLDivElement>('overlay');
 const trackButtons = byId<HTMLDivElement>('track-buttons');
 const uploadInput = byId<HTMLInputElement>('upload');
@@ -150,16 +149,42 @@ function useTrack(t: LoadedTrack, pose: Pose | null): void {
   if (evolve.running) evolve.stop('Stopped: the track changed.');
   track = t;
   maskOverlay = showMaskInput.checked ? createMaskOverlay(t.analysis.mask) : null;
-  // Backing store: full detail on HiDPI screens, but capped for large tracks.
-  const pixelScale = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_SIDE / Math.max(t.width, t.height));
-  canvas.width = Math.round(t.width * pixelScale);
-  canvas.height = Math.round(t.height * pixelScale);
-  ctx!.setTransform(canvas.width / t.width, 0, 0, canvas.height / t.height, 0, 0);
+  fitCanvas();
   startPose = pose;
   describeTrack(t);
   resetSim();
   if (!pose) setOverlay('Click on the line to place the robot, then drag to aim it.');
 }
+
+/**
+ * Size the track canvas to the largest box that fits the space above the
+ * graph while keeping the track's proportions, and match its pixel
+ * resolution to that on-screen size (sharp on HiDPI, cheap on big tracks).
+ * Runs on every resize of the area, e.g. entering full screen.
+ */
+function fitCanvas(): void {
+  if (!track) return;
+  const availW = canvasArea.clientWidth;
+  const availH = canvasArea.clientHeight;
+  if (availW <= 0 || availH <= 0) return;
+  const scale = Math.min(availW / track.width, availH / track.height);
+  const cssW = Math.max(1, Math.floor(track.width * scale));
+  const cssH = Math.max(1, Math.floor(track.height * scale));
+  canvas.style.width = `${cssW}px`;
+  canvas.style.height = `${cssH}px`;
+  const dpr = window.devicePixelRatio || 1;
+  const pxW = Math.round(cssW * dpr);
+  const pxH = Math.round(cssH * dpr);
+  if (canvas.width !== pxW || canvas.height !== pxH) {
+    canvas.width = pxW; // resizing clears the canvas and resets its transform
+    canvas.height = pxH;
+  }
+  // Draw in track (world) pixels.
+  ctx!.setTransform(pxW / track.width, 0, 0, pxH / track.height, 0, 0);
+}
+
+new ResizeObserver(fitCanvas).observe(canvasArea);
+window.addEventListener('resize', fitCanvas); // also catches devicePixelRatio changes (zoom)
 
 /**
  * Load a track and switch to it. The highlighted button changes only once the
