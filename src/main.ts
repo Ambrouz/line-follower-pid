@@ -22,6 +22,8 @@ const GRAPH_SECONDS = 10;
 /** Record a trail point every N ticks; keep at most MAX_TRAIL points. */
 const TRAIL_EVERY = 6;
 const MAX_TRAIL = 2500;
+/** Largest canvas backing-store side (px); big uploaded tracks are drawn downscaled. */
+const MAX_CANVAS_SIDE = 2400;
 /** Drag this far (world px) before the drag sets the heading. */
 const AIM_DEADZONE = 6;
 
@@ -103,7 +105,11 @@ function resetSim(): void {
 function describeTrack(t: LoadedTrack): void {
   const { threshold, lineFraction } = t.analysis;
   const pct = (lineFraction * 100).toFixed(1);
-  let text = `${t.name} · ${t.width}×${t.height} px · auto threshold ${threshold} · line ${pct}% of pixels`;
+  const resized = t.width !== t.sourceWidth || t.height !== t.sourceHeight;
+  const size = resized
+    ? `${t.sourceWidth}×${t.sourceHeight} → ${t.width}×${t.height} px`
+    : `${t.width}×${t.height} px`;
+  let text = `${t.name} · ${size} · line ≈ ${t.lineWidth} px wide · auto threshold ${threshold} · line ${pct}% of pixels`;
   let warn = false;
   if (threshold < 0 || lineFraction < 0.001) {
     text += ' · No dark line found in this image.';
@@ -119,9 +125,10 @@ function describeTrack(t: LoadedTrack): void {
 function useTrack(t: LoadedTrack, pose: Pose | null): void {
   track = t;
   maskOverlay = showMaskInput.checked ? createMaskOverlay(t.analysis.mask) : null;
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = Math.round(t.width * dpr);
-  canvas.height = Math.round(t.height * dpr);
+  // Backing store: full detail on HiDPI screens, but capped for large tracks.
+  const pixelScale = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_SIDE / Math.max(t.width, t.height));
+  canvas.width = Math.round(t.width * pixelScale);
+  canvas.height = Math.round(t.height * pixelScale);
   ctx!.setTransform(canvas.width / t.width, 0, 0, canvas.height / t.height, 0, 0);
   startPose = pose;
   describeTrack(t);
@@ -269,7 +276,9 @@ function updateTelemetry(s: SimState | null): void {
     sensorCells.forEach((c) => (c.style.background = ''));
     return;
   }
-  tError.textContent = s.lost ? `${s.error > 0 ? '+1' : '−1'} (line lost)` : s.error.toFixed(3);
+  tError.textContent = s.lost
+    ? `lost · searching ${s.error > 0 ? 'right' : 'left'}, r ${s.searchRadius.toFixed(0)} px`
+    : s.error.toFixed(3);
   tError.classList.toggle('lost', s.lost);
   tTerms.textContent = `${s.terms.p.toFixed(2)} / ${s.terms.i.toFixed(2)} / ${s.terms.d.toFixed(2)}`;
   tWheels.textContent = `${s.vL.toFixed(0)} / ${s.vR.toFixed(0)} px/s`;

@@ -97,16 +97,83 @@ describe('simStep', () => {
     expect(s.vL).toBeLessThan(DEFAULT_BASE_SPEED * 0.1);
   });
 
-  it('clamps wheel speeds to the robot limit', () => {
-    const blank = stripeMask(10, 10, 0, 0);
-    const fast: SimParams = { ...PARAMS, gains: { kp: 50, ki: 0, kd: 0 }, baseSpeed: 400 };
-    let s: SimState = { ...createSimState({ x: 5, y: 5, theta: 0 }), lastSeenError: 1 };
-    // Lost with the line last seen on the right: full right turn. Run long enough
-    // (10 motor time constants) for the wheels to reach their clamped commands.
-    for (let i = 0; i < 480; i++) s = simStep(s, blank, fast, DT);
-    expect(s.vL).toBeLessThanOrEqual(DEFAULT_ROBOT.maxWheelSpeed);
-    expect(s.vL).toBeCloseTo(DEFAULT_ROBOT.maxWheelSpeed, 0);
-    // u is clamped to +2, so the inner wheel reverses at base speed: 400·(1 − 2) = −400.
-    expect(s.vR).toBeCloseTo(-400, 0);
+  it('clamps PID wheel commands to the robot limit', () => {
+    // Instant motors, so one tick shows the commands. The robot faces +x; its right is +y.
+    // A horizontal stripe under the rightmost sensor (y = 5 + 27) gives error = +1.
+    const robot = { ...DEFAULT_ROBOT, motorTau: 0 };
+    const mask: Mask = { width: 100, height: 100, data: new Uint8Array(100 * 100) };
+    for (let y = 30; y < 35; y++) for (let x = 0; x < 100; x++) mask.data[y * 100 + x] = 1;
+    const fast: SimParams = { robot, gains: { kp: 50, ki: 0, kd: 0 }, baseSpeed: 400 };
+    const s = simStep(createSimState({ x: 5, y: 5, theta: 0 }, robot), mask, fast, DT);
+    expect(s.lost).toBe(false);
+    expect(s.error).toBeGreaterThan(0.9);
+    expect(s.vL).toBe(DEFAULT_ROBOT.maxWheelSpeed); // 400·(1 + 2) = 1200 → clamped to 450
+    expect(s.vR).toBeCloseTo(-400); // u is clamped to +2: 400·(1 − 2)
+  });
+});
+
+describe('lost-line spiral search', () => {
+  const blank = stripeMask(10, 10, 0, 0);
+
+  it('starts with a tight turn and widens the radius as it searches', () => {
+    let s: SimState = { ...createSimState({ x: 0, y: 0, theta: 0 }), lastSeenError: 0.4 };
+    s = simStep(s, blank, PARAMS, DT);
+    expect(s.lost).toBe(true);
+    expect(s.searchRadius).toBeCloseTo(DEFAULT_ROBOT.search.startRadius);
+    const radii: number[] = [];
+    for (let i = 0; i < 240 * 6; i++) {
+      s = simStep(s, blank, PARAMS, DT);
+      if (i % 240 === 0) radii.push(s.searchRadius);
+    }
+    for (let i = 1; i < radii.length; i++) expect(radii[i]!).toBeGreaterThan(radii[i - 1]!);
+    expect(s.searchDistance).toBeGreaterThan(0);
+    // The PID is held in reset while searching.
+    expect(s.pid).toEqual({ integral: 0, prevError: null, derivative: 0 });
+    expect(s.terms).toEqual({ p: 0, i: 0, d: 0 });
+  });
+
+  it('does not orbit one spot: the robot drifts outward over time', () => {
+    const start = { x: 0, y: 0, theta: 0 };
+    let s: SimState = createSimState(start);
+    let maxEarly = 0;
+    let maxLate = 0;
+    for (let i = 0; i < 240 * 30; i++) {
+      s = simStep(s, blank, PARAMS, DT);
+      const d = Math.hypot(s.pose.x - start.x, s.pose.y - start.y);
+      if (i < 240 * 2) maxEarly = Math.max(maxEarly, d);
+      else maxLate = Math.max(maxLate, d);
+    }
+    expect(maxLate).toBeGreaterThan(maxEarly * 3);
+  });
+
+  it('finds a distant line from any starting heading, then follows it', () => {
+    // Line: vertical, 14 px wide, centred at x = 500, long enough not to end
+    // while the robot follows it. The robot starts 300 px away.
+    const mask = stripeMask(800, 4000, 493, 507);
+    for (const theta of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 2.3]) {
+      for (const base of [DEFAULT_BASE_SPEED, 45]) {
+        let s: SimState = createSimState({ x: 200, y: 2000, theta });
+        const params: SimParams = { ...PARAMS, baseSpeed: base };
+        let foundAt = -1;
+        // Allow distance-based time: the spiral needs about the same path length at any speed.
+        const maxSteps = Math.round((240 * 60 * DEFAULT_BASE_SPEED) / base);
+        for (let i = 0; i < maxSteps && foundAt < 0; i++) {
+          s = simStep(s, mask, params, DT);
+          if (i > 0 && !s.lost && Math.abs(s.pose.x - 500) < 60) foundAt = i;
+        }
+        expect(foundAt, `theta ${theta} base ${base}`).toBeGreaterThan(0);
+        // Once found, it settles onto the line: after ~600 px of travel it is
+        // tracking, and it stays on the line for the last stretch.
+        const settle = Math.round((240 * 3 * DEFAULT_BASE_SPEED) / base);
+        let lostTail = 0;
+        for (let i = 0; i < settle; i++) {
+          s = simStep(s, mask, params, DT);
+          if (i > settle * 0.7 && s.lost) lostTail++;
+        }
+        expect(lostTail, `theta ${theta} base ${base}`).toBe(0);
+        const sensorX = s.pose.x + Math.cos(s.pose.theta) * DEFAULT_ROBOT.sensors.offset;
+        expect(Math.abs(sensorX - 500), `theta ${theta} base ${base}`).toBeLessThan(5);
+      }
+    }
   });
 });

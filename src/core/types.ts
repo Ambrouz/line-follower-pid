@@ -46,6 +46,18 @@ export interface RobotConfig {
    */
   motorTau: number;
   sensors: SensorConfig;
+  search: SearchConfig;
+}
+
+/** Spiral search used while the line is lost (see search.ts). */
+export interface SearchConfig {
+  /** Turn radius (px) right after the line is lost: tight, to catch overshoots fast. */
+  startRadius: number;
+  /**
+   * Distance (px) between successive loops of the spiral. A track line is a
+   * long curve, so it can't hide between loops; wider spacing finds it sooner.
+   */
+  spacing: number;
 }
 
 export interface Gains {

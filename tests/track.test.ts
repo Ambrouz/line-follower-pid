@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { binarize, boxBlur3, maskFromRgba, otsuThreshold, rgbaToGray } from '../src/core/track';
+import {
+  binarize,
+  boxBlur3,
+  chooseTrackScale,
+  estimateLineWidth,
+  maskFromRgba,
+  otsuThreshold,
+  rgbaToGray,
+} from '../src/core/track';
+import type { Mask } from '../src/core/types';
 
 function rgbaFromGray(gray: number[], alpha = 255): Uint8ClampedArray {
   const out = new Uint8ClampedArray(gray.length * 4);
@@ -57,6 +66,63 @@ describe('otsuThreshold', () => {
     expect(otsuThreshold(flat)).toBe(-1);
     const mask = binarize(flat, 10, 10, -1);
     expect(mask.data.every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('estimateLineWidth', () => {
+  function maskOf(w: number, h: number, inside: (x: number, y: number) => boolean): Mask {
+    const data = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = inside(x, y) ? 1 : 0;
+    return { width: w, height: h, data };
+  }
+
+  it('measures vertical and horizontal strokes exactly', () => {
+    expect(estimateLineWidth(maskOf(60, 60, (x) => x >= 20 && x < 26))).toBe(6);
+    expect(estimateLineWidth(maskOf(60, 60, (_x, y) => y >= 10 && y < 24))).toBe(14);
+  });
+
+  it('measures a diagonal stroke by its perpendicular width (within ~10%)', () => {
+    // |x − y| ≤ 5 → perpendicular width 11 / √2 ≈ 7.8 px
+    const w = estimateLineWidth(maskOf(120, 120, (x, y) => Math.abs(x - y) <= 5));
+    expect(w).toBeGreaterThanOrEqual(7);
+    expect(w).toBeLessThanOrEqual(9);
+  });
+
+  it('measures a curved ring', () => {
+    const w = estimateLineWidth(maskOf(200, 200, (x, y) => {
+      const r = Math.hypot(x - 100, y - 100);
+      return r >= 60 && r < 70;
+    }));
+    expect(w).toBeGreaterThanOrEqual(9);
+    expect(w).toBeLessThanOrEqual(11);
+  });
+
+  it('returns 0 for an empty mask', () => {
+    expect(estimateLineWidth(maskOf(10, 10, () => false))).toBe(0);
+  });
+});
+
+describe('chooseTrackScale', () => {
+  it('scales so the line ends up at the target width', () => {
+    // 4000×3000 photo with a 40 px line → 0.35 → 1400×1050, line 14 px
+    expect(chooseTrackScale(4000, 3000, 40)).toBeCloseTo(14 / 40);
+    // Small drawing with a 7 px line is enlarged 2×
+    expect(chooseTrackScale(800, 600, 7)).toBeCloseTo(2);
+  });
+
+  it('keeps the longest side within bounds', () => {
+    // A hair-thin line in a big image would need 14× → capped at 4000 px
+    expect(chooseTrackScale(2000, 1000, 1) * 2000).toBeCloseTo(4000);
+    // A huge line in a small image would shrink to nothing → at least 600 px
+    expect(chooseTrackScale(800, 800, 200) * 800).toBeCloseTo(600);
+  });
+
+  it('falls back to a fixed size when no line was measured', () => {
+    expect(chooseTrackScale(1800, 1200, 0) * 1800).toBeCloseTo(900);
+  });
+
+  it('leaves the built-in tracks (900 px, 14 px line) unchanged', () => {
+    expect(chooseTrackScale(900, 600, 14)).toBeCloseTo(1);
   });
 });
 
