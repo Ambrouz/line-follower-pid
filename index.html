@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Browser simulation of a differential-drive line-following robot with a live-tunable PID controller." />
+    <title>Line Follower PID</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2314171c'/><path d='M4 22 C10 6, 22 26, 28 10' stroke='%23e8e8e8' stroke-width='3' fill='none'/><circle cx='16' cy='16' r='4' fill='%23ff7a45'/></svg>" />
+  </head>
+  <body>
+    <header>
+      <h1>Line Follower <span>PID</span></h1>
+      <p class="hint">Click on the track to place the robot, drag to aim it. <kbd>Space</kbd> pause · <kbd>R</kbd> reset</p>
+    </header>
+
+    <main>
+      <section class="stage">
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="track-canvas" aria-label="Track and robot"></canvas>
+          <div class="overlay" id="overlay" hidden></div>
+        </div>
+        <div class="graph-wrap">
+          <div class="graph-head">
+            <span>Tracking error</span>
+            <span class="legend"><i class="sw ok"></i>on line <i class="sw lost"></i>line lost</span>
+          </div>
+          <canvas id="graph-canvas" aria-label="Tracking error over time"></canvas>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <section class="card">
+          <h2>Track</h2>
+          <div class="track-buttons" id="track-buttons"></div>
+          <label class="upload">
+            <input type="file" id="upload" accept="image/*" />
+            <span>Upload image…</span>
+          </label>
+          <label class="check"><input type="checkbox" id="show-mask" /> Show detected line</label>
+          <p class="meta" id="track-info">Loading…</p>
+        </section>
+
+        <section class="card">
+          <h2>PID</h2>
+          <div class="slider" data-key="kp">
+            <label for="kp">K<sub>p</sub></label>
+            <input type="range" id="kp" min="0" max="6" step="0.05" />
+            <output for="kp"></output>
+          </div>
+          <div class="slider" data-key="ki">
+            <label for="ki">K<sub>i</sub></label>
+            <input type="range" id="ki" min="0" max="5" step="0.05" />
+            <output for="ki"></output>
+          </div>
+          <div class="slider" data-key="kd">
+            <label for="kd">K<sub>d</sub></label>
+            <input type="range" id="kd" min="0" max="0.5" step="0.005" />
+            <output for="kd"></output>
+          </div>
+          <div class="slider" data-key="baseSpeed">
+            <label for="baseSpeed">Speed</label>
+            <input type="range" id="baseSpeed" min="0" max="400" step="5" />
+            <output for="baseSpeed"></output>
+          </div>
+          <div class="buttons">
+            <button id="pause" type="button">Pause</button>
+            <button id="reset" type="button">Reset</button>
+            <button id="defaults" type="button" class="ghost">Default gains</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Telemetry</h2>
+          <dl class="telemetry">
+            <dt>Error</dt><dd id="t-error">–</dd>
+            <dt>P / I / D</dt><dd id="t-terms">–</dd>
+            <dt>Wheels L / R</dt><dd id="t-wheels">–</dd>
+            <dt>Time</dt><dd id="t-time">–</dd>
+          </dl>
+          <div class="sensor-bar" id="sensor-bar" aria-label="Sensor readings"></div>
+        </section>
+      </aside>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

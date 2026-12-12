@@ -1,0 +1,32 @@
+[
+  {
+    "id": "oval",
+    "name": "Oval",
+    "file": "oval.png",
+    "start": {
+      "x": 454.8,
+      "y": 465,
+      "theta": 0
+    }
+  },
+  {
+    "id": "figure8",
+    "name": "Figure eight",
+    "file": "figure8.png",
+    "start": {
+      "x": 810,
+      "y": 300,
+      "theta": 1.5711
+    }
+  },
+  {
+    "id": "tight",
+    "name": "Tight curves",
+    "file": "tight.png",
+    "start": {
+      "x": 138.7,
+      "y": 471.5,
+      "theta": -2.3768
+    }
+  }
+]
