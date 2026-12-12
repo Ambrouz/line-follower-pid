@@ -48,7 +48,7 @@ async function fromBlob(blob: Blob, name: string): Promise<LoadedTrack> {
 
 export async function loadTrackFromUrl(url: string, name: string): Promise<LoadedTrack> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   return fromBlob(await res.blob(), name);
 }
 

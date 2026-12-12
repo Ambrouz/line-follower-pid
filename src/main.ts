@@ -129,34 +129,40 @@ function useTrack(t: LoadedTrack, pose: Pose | null): void {
   if (!pose) setOverlay('Click on the line to place the robot, then drag to aim it.');
 }
 
-async function loadBuiltIn(entry: TrackEntry, button: HTMLButtonElement): Promise<void> {
+/**
+ * Load a track and switch to it. The highlighted button changes only once the
+ * load succeeds; on failure the current track keeps running and stays marked.
+ * Stale loads (superseded by a newer click) are ignored.
+ */
+async function switchTrack(
+  label: string,
+  load: () => Promise<LoadedTrack>,
+  pose: Pose | null,
+  button: HTMLButtonElement | null,
+): Promise<void> {
   const token = ++loadToken;
-  for (const b of trackButtons.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === button));
-  trackInfo.textContent = `Loading ${entry.name}…`;
+  trackInfo.textContent = `Loading ${label}…`;
   try {
-    const t = await loadTrackFromUrl(`${base}tracks/${entry.file}`, entry.name);
+    const t = await load();
     if (token !== loadToken) return;
-    useTrack(t, entry.start);
+    for (const b of trackButtons.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === button));
+    useTrack(t, pose);
   } catch (err) {
     if (token !== loadToken) return;
-    trackInfo.textContent = String(err instanceof Error ? err.message : err);
+    const reason = err instanceof Error ? err.message : String(err);
+    trackInfo.textContent = track
+      ? `Could not load ${label} (${reason}). Still on ${track.name}.`
+      : `Could not load ${label} (${reason}).`;
     trackInfo.classList.add('warn');
   }
 }
 
-async function loadUpload(file: File): Promise<void> {
-  const token = ++loadToken;
-  for (const b of trackButtons.querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
-  trackInfo.textContent = `Loading ${file.name}…`;
-  try {
-    const t = await loadTrackFromFile(file);
-    if (token !== loadToken) return;
-    useTrack(t, null);
-  } catch (err) {
-    if (token !== loadToken) return;
-    trackInfo.textContent = `Could not load ${file.name}: ${err instanceof Error ? err.message : String(err)}`;
-    trackInfo.classList.add('warn');
-  }
+function loadBuiltIn(entry: TrackEntry, button: HTMLButtonElement): Promise<void> {
+  return switchTrack(entry.name, () => loadTrackFromUrl(`${base}tracks/${entry.file}`, entry.name), entry.start, button);
+}
+
+function loadUpload(file: File): Promise<void> {
+  return switchTrack(file.name, () => loadTrackFromFile(file), null, null);
 }
 
 async function init(): Promise<void> {
