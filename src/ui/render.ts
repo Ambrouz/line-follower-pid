@@ -23,6 +23,17 @@ export function createMaskOverlay(mask: Mask): HTMLCanvasElement {
   return canvas;
 }
 
+/** A replayed robot from an evolution generation. */
+export interface Ghost {
+  pose: Pose;
+  /** 0..1, fades out after a robot is eliminated. */
+  alpha: number;
+  /** The best-scoring robot of the generation. */
+  best: boolean;
+  /** Eliminated (lost too long). */
+  out: boolean;
+}
+
 export interface Scene {
   background: HTMLCanvasElement;
   overlay: HTMLCanvasElement | null;
@@ -35,6 +46,8 @@ export interface Scene {
   lost: boolean;
   /** While dragging out a new placement: the pose being aimed. */
   placing: Pose | null;
+  /** Evolution replay: when non-empty, ghosts are drawn instead of the robot. */
+  ghosts?: readonly Ghost[];
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene): void {
@@ -42,6 +55,13 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.clearRect(0, 0, background.width, background.height);
   ctx.drawImage(background, 0, 0);
   if (scene.overlay) ctx.drawImage(scene.overlay, 0, 0);
+
+  if (scene.ghosts && scene.ghosts.length) {
+    // Best one last, so it is on top.
+    for (const g of scene.ghosts) if (!g.best) drawGhost(ctx, g, scene.robot);
+    for (const g of scene.ghosts) if (g.best) drawGhost(ctx, g, scene.robot);
+    return;
+  }
 
   drawTrail(ctx, scene.trail);
 
@@ -139,6 +159,39 @@ function drawRobot(
     ctx.stroke();
   });
 
+  ctx.restore();
+}
+
+/** See-through outline robot: chassis, wheels and sensor bar only. */
+function drawGhost(ctx: CanvasRenderingContext2D, g: Ghost, robot: RobotConfig): void {
+  if (g.alpha <= 0) return;
+  const half = robot.wheelBase / 2;
+  const s = robot.sensors;
+  const span = ((s.count - 1) / 2) * s.spacing + s.radius;
+  const color = g.out ? '#ef5b5b' : g.best ? ACCENT : '#5b8def';
+  ctx.save();
+  ctx.globalAlpha = g.alpha * (g.best ? 0.95 : 0.4);
+  ctx.translate(g.pose.x, g.pose.y);
+  ctx.rotate(g.pose.theta);
+  ctx.fillStyle = color;
+  roundRect(ctx, -20, -(half - 4), s.offset + 14, 2 * (half - 4), 7);
+  ctx.globalAlpha *= 0.55;
+  ctx.fill();
+  ctx.globalAlpha /= 0.55;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = g.best ? 2 : 1.25;
+  ctx.stroke();
+  ctx.fillStyle = '#0b0d10';
+  for (const side of [-1, 1]) {
+    roundRect(ctx, -10, side * half - 3, 20, 6, 2.5);
+    ctx.fill();
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(s.offset, -span);
+  ctx.lineTo(s.offset, span);
+  ctx.stroke();
   ctx.restore();
 }
 

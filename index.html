@@ -69,6 +69,44 @@
           </div>
         </section>
 
+        <section class="card" id="evolve-card">
+          <h2>Evolve gains</h2>
+          <p class="meta">
+            20 robots with random gains each drive 20 s from the current start. Lost for over 1 s = out. The
+            best 20% breed the next generation (blend of two parents + small mutation).
+          </p>
+          <div class="buttons">
+            <button id="evolve" type="button" aria-pressed="false">Evolve</button>
+            <button id="apply-best" type="button" disabled>Apply best</button>
+          </div>
+          <div class="evo-row">
+            <label for="replay-speed">Replay</label>
+            <select id="replay-speed">
+              <option value="1">1×</option>
+              <option value="4" selected>4×</option>
+              <option value="10">10×</option>
+              <option value="0">Skip</option>
+            </select>
+            <span class="ghost-key"><i class="gk best"></i>best <i class="gk rest"></i>others <i class="gk out"></i>out</span>
+          </div>
+          <p class="meta" id="evo-status">Place the robot on the line, then press Evolve.</p>
+          <dl class="telemetry" id="evo-best"></dl>
+          <div class="evo-chart-head">Best score per generation</div>
+          <div class="evo-chart-wrap">
+            <canvas id="evo-chart" aria-label="Best score per generation"></canvas>
+            <div class="evo-tooltip" id="evo-tooltip" hidden></div>
+          </div>
+          <details class="evo-details">
+            <summary>Table</summary>
+            <table class="evo-table">
+              <thead>
+                <tr><th>Gen</th><th>Best</th><th>K<sub>p</sub></th><th>K<sub>i</sub></th><th>K<sub>d</sub></th><th>Alive</th></tr>
+              </thead>
+              <tbody id="evo-table-body"></tbody>
+            </table>
+          </details>
+        </section>
+
         <section class="card">
           <h2>Telemetry</h2>
           <dl class="telemetry">

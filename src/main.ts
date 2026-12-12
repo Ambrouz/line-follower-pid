@@ -8,8 +8,10 @@ import {
   type SimParams,
   type SimState,
 } from './core/sim';
+import { lineError, normalizedPositions, readSensors } from './core/sensors';
 import type { Pose } from './core/types';
 import { TuningControls, byId } from './ui/controls';
+import { EvolvePanel } from './ui/evolvePanel';
 import { ErrorGraph } from './ui/graph';
 import { loadTrackFromFile, loadTrackFromUrl, type LoadedTrack } from './ui/loadImage';
 import { createMaskOverlay, drawScene, mix } from './ui/render';
@@ -64,6 +66,28 @@ const sensorCells = Array.from({ length: robot.sensors.count }, () => {
   const cell = document.createElement('i');
   sensorBar.appendChild(cell);
   return cell;
+});
+
+// --- Evolution ----------------------------------------------------------------
+
+const evolve = new EvolvePanel({
+  course() {
+    if (!track) return 'Load a track first.';
+    if (!startPose) return 'Place the robot on the line first, then press Evolve.';
+    if (tuning.values.baseSpeed <= 0) return 'Set the speed above 0 first.';
+    const readings = readSensors(track.analysis.mask, startPose, robot.sensors);
+    const est = lineError(readings, normalizedPositions(robot.sensors), 0, robot.sensors.lostThreshold);
+    if (est.lost) return 'The start is off the line. Place the robot on the line, then press Evolve.';
+    return { mask: track.analysis.mask, start: startPose, robot, baseSpeed: tuning.values.baseSpeed };
+  },
+  apply(gains) {
+    tuning.set(gains);
+    if (!evolve.running) resetSim();
+  },
+  runningChanged(running) {
+    if (running) setOverlay(null);
+    else resetSim();
+  },
 });
 
 // --- State --------------------------------------------------------------------
@@ -123,6 +147,7 @@ function describeTrack(t: LoadedTrack): void {
 }
 
 function useTrack(t: LoadedTrack, pose: Pose | null): void {
+  if (evolve.running) evolve.stop('Stopped: the track changed.');
   track = t;
   maskOverlay = showMaskInput.checked ? createMaskOverlay(t.analysis.mask) : null;
   // Backing store: full detail on HiDPI screens, but capped for large tracks.
@@ -208,6 +233,7 @@ function toWorld(e: PointerEvent): { x: number; y: number } {
 
 canvas.addEventListener('pointerdown', (e) => {
   if (!track || e.button !== 0) return;
+  if (evolve.running) evolve.stop('Stopped: the robot was moved.');
   canvas.setPointerCapture(e.pointerId);
   const p = toWorld(e);
   placing = { x: p.x, y: p.y, theta: startPose?.theta ?? sim?.pose.theta ?? 0 };
@@ -296,7 +322,9 @@ function frame(now: number): void {
   const elapsed = Math.min(0.1, (now - last) / 1000);
   last = now;
 
-  if (track && sim && !paused && !placing) {
+  const ghosts = evolve.running ? evolve.tick(paused ? 0 : elapsed) : [];
+
+  if (track && sim && !paused && !placing && !evolve.running) {
     const params: SimParams = { robot, gains: tuning.values, baseSpeed: tuning.values.baseSpeed };
     const mask = track.analysis.mask;
     acc += elapsed;
@@ -324,6 +352,7 @@ function frame(now: number): void {
       readings: sim?.readings ?? [],
       lost: sim?.lost ?? false,
       placing,
+      ghosts,
     });
   }
   graph.draw();
